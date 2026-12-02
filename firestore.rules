@@ -1,0 +1,540 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Primitives
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidShortId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBootstrapAdmin() {
+      return isSignedIn() && request.auth.token.email == 'sadam1.apps@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() ||
+        (isSignedIn() && exists(/databases/$(database)/documents/cab_admins/$(request.auth.uid)));
+    }
+
+    function hasValidMemberUids(listVal) {
+      return listVal is list &&
+        listVal.size() >= 1 &&
+        listVal.size() <= 50 &&
+        listVal[0] is string &&
+        listVal[0].size() >= 1 &&
+        listVal[0].size() <= 128;
+    }
+
+    function workspaceExists(workspaceId) {
+      return exists(/databases/$(database)/documents/cab_workspaces/$(workspaceId));
+    }
+
+    function isWorkspaceMember(workspaceId) {
+      return workspaceExists(workspaceId) &&
+        exists(/databases/$(database)/documents/cab_workspaces/$(workspaceId)/members/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/cab_workspaces/$(workspaceId)/members/$(request.auth.uid)).data.active == true;
+    }
+
+    function getMemberRole(workspaceId) {
+      return get(/databases/$(database)/documents/cab_workspaces/$(workspaceId)/members/$(request.auth.uid)).data.accessRole;
+    }
+
+    function isWorkspaceSupervisorOrAdmin(workspaceId) {
+      return isAdmin() ||
+        (isWorkspaceMember(workspaceId) && getMemberRole(workspaceId) in ['Admin', 'Supervisor']);
+    }
+
+    function isWorkspaceOperatorPlus(workspaceId) {
+      return isAdmin() ||
+        (isWorkspaceMember(workspaceId) && getMemberRole(workspaceId) in ['Admin', 'Supervisor', 'Operator']);
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints (Anti-Update-Gap)
+    // -------------------------------------------------------------------------
+    function isValidAdminDoc(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'staffId', 'grantedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'staffId', 'grantedAt']) &&
+        data.uid == uid &&
+        isValidId(data.uid) &&
+        data.email is string &&
+        data.email.size() >= 3 &&
+        data.email.size() <= 120 &&
+        isValidShortId(data.staffId) &&
+        data.grantedAt is timestamp;
+    }
+
+    function isValidWorkspace(data, workspaceId) {
+      return data.keys().hasAll([
+          'workspaceId', 'companyName', 'departmentName', 'contactInfo', 'logoDataUrl',
+          'ownerUid', 'memberUids', 'updatedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'workspaceId', 'companyName', 'departmentName', 'contactInfo', 'logoDataUrl',
+          'ownerUid', 'memberUids', 'updatedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.workspaceId == workspaceId &&
+        isValidShortId(data.workspaceId) &&
+        data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 120 &&
+        data.departmentName is string && data.departmentName.size() >= 1 && data.departmentName.size() <= 120 &&
+        data.contactInfo is string && data.contactInfo.size() <= 200 &&
+        data.logoDataUrl is string && data.logoDataUrl.size() <= 250000 &&
+        isValidId(data.ownerUid) &&
+        hasValidMemberUids(data.memberUids) &&
+        isValidId(data.updatedByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceMember(data, memberUid) {
+      return data.keys().hasAll(['uid', 'staffId', 'accessRole', 'active', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'staffId', 'accessRole', 'active', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.uid == memberUid &&
+        isValidId(data.uid) &&
+        isValidShortId(data.staffId) &&
+        data.accessRole in ['Admin', 'Supervisor', 'Operator', 'Viewer'] &&
+        data.active is bool &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStaffProfile(data, staffId) {
+      return data.keys().hasAll([
+          'id', 'name', 'role', 'specialty', 'shift', 'radioId', 'availability',
+          'accessRole', 'authUid', 'memberUids', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'name', 'role', 'specialty', 'shift', 'radioId', 'availability',
+          'accessRole', 'authUid', 'memberUids', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == staffId &&
+        isValidShortId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.role is string && data.role.size() >= 1 && data.role.size() <= 120 &&
+        data.specialty is string && data.specialty.size() >= 1 && data.specialty.size() <= 160 &&
+        data.shift in ['Morning', 'Afternoon', 'Night', 'Day'] &&
+        data.radioId is string && data.radioId.size() >= 1 && data.radioId.size() <= 40 &&
+        data.availability in ['On Shift', 'Field Dispatched', 'Off Duty', 'On Leave'] &&
+        data.accessRole in ['Admin', 'Supervisor', 'Operator', 'Viewer'] &&
+        data.authUid is string && data.authUid.size() <= 128 &&
+        hasValidMemberUids(data.memberUids) &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCustomPrivilegesMap(privs) {
+      return privs is map &&
+        privs.keys().hasOnly([
+          'canEditOperations', 'canCreateAndAssignTasks', 'canExportReports',
+          'canManageStaffShifts', 'canManageStaffProfiles', 'canManageCompanyInfo'
+        ]) &&
+        (!('canEditOperations' in privs) || privs.canEditOperations is bool) &&
+        (!('canCreateAndAssignTasks' in privs) || privs.canCreateAndAssignTasks is bool) &&
+        (!('canExportReports' in privs) || privs.canExportReports is bool) &&
+        (!('canManageStaffShifts' in privs) || privs.canManageStaffShifts is bool) &&
+        (!('canManageStaffProfiles' in privs) || privs.canManageStaffProfiles is bool) &&
+        (!('canManageCompanyInfo' in privs) || privs.canManageCompanyInfo is bool);
+    }
+
+    function isValidStaffPrivate(data, staffId) {
+      return data.keys().hasAll(['staffId', 'authUid', 'email', 'phoneExt', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'staffId', 'authUid', 'email', 'phoneExt', 'loginEnabled',
+          'passwordResetRequestedAt', 'customPrivileges', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.staffId == staffId &&
+        isValidShortId(data.staffId) &&
+        data.authUid is string && data.authUid.size() <= 128 &&
+        data.email is string && data.email.size() <= 120 &&
+        data.phoneExt is string && data.phoneExt.size() <= 40 &&
+        (!('loginEnabled' in data) || data.loginEnabled is bool) &&
+        (!('passwordResetRequestedAt' in data) || (data.passwordResetRequestedAt is string && data.passwordResetRequestedAt.size() <= 40)) &&
+        (!('customPrivileges' in data) || isValidCustomPrivilegesMap(data.customPrivileges)) &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDailyTask(data, taskId) {
+      return data.keys().hasAll([
+          'id', 'title', 'type', 'assigneeId', 'assigneeUid', 'priority',
+          'scheduledTime', 'status', 'notes', 'memberUids', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'title', 'type', 'assigneeId', 'assigneeUid', 'priority',
+          'scheduledTime', 'status', 'notes', 'memberUids', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == taskId &&
+        isValidShortId(data.id) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 240 &&
+        data.type in [
+          'Preventive Check', 'Transmission Audit', 'RF Optimization',
+          'Power & Battery', 'Core Inspection', 'NOC Handover', 'Hardware Service'
+        ] &&
+        isValidShortId(data.assigneeId) &&
+        data.assigneeUid is string && data.assigneeUid.size() <= 128 &&
+        data.priority in ['Critical', 'High', 'Medium', 'Low'] &&
+        data.scheduledTime is string && data.scheduledTime.size() >= 4 && data.scheduledTime.size() <= 10 &&
+        data.scheduledTime.matches('^[0-2][0-9]:[0-5][0-9]$') &&
+        data.status in ['Pending', 'In Progress', 'Completed', 'Overdue'] &&
+        data.notes is string && data.notes.size() <= 1000 &&
+        hasValidMemberUids(data.memberUids) &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMonthlyTask(data, taskId) {
+      return data.keys().hasAll([
+          'id', 'title', 'category', 'weekOfMonth', 'dueDate', 'assigneeId', 'assigneeUid',
+          'status', 'evidenceTitle', 'evidenceSummary', 'evidenceReference',
+          'memberUids', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'title', 'category', 'weekOfMonth', 'dueDate', 'assigneeId', 'assigneeUid',
+          'status', 'evidenceTitle', 'evidenceSummary', 'evidenceReference',
+          'memberUids', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == taskId &&
+        isValidShortId(data.id) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 240 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+        data.weekOfMonth is int && data.weekOfMonth >= 1 && data.weekOfMonth <= 4 &&
+        data.dueDate is string && data.dueDate.size() == 10 &&
+        data.dueDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        isValidShortId(data.assigneeId) &&
+        data.assigneeUid is string && data.assigneeUid.size() <= 128 &&
+        data.status in ['Planned', 'In Progress', 'Completed', 'Overdue'] &&
+        data.evidenceTitle is string && data.evidenceTitle.size() <= 200 &&
+        data.evidenceSummary is string && data.evidenceSummary.size() <= 1000 &&
+        data.evidenceReference is string && data.evidenceReference.size() <= 160 &&
+        hasValidMemberUids(data.memberUids) &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNocEvent(data, eventId) {
+      return data.keys().hasAll([
+          'id', 'category', 'siteOrCellId', 'region', 'shift', 'startedAt',
+          'durationMinutes', 'severity', 'status', 'assigneeId', 'summary',
+          'recoveryAction', 'memberUids', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'category', 'siteOrCellId', 'region', 'shift', 'startedAt',
+          'durationMinutes', 'severity', 'status', 'assigneeId', 'summary',
+          'recoveryAction', 'memberUids', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == eventId &&
+        isValidShortId(data.id) &&
+        data.category in ['site_down', 'cell_link_downtime', 'recovery_rescue', 'single_cell_down'] &&
+        data.siteOrCellId is string && data.siteOrCellId.size() >= 1 && data.siteOrCellId.size() <= 80 &&
+        data.region is string && data.region.size() >= 1 && data.region.size() <= 80 &&
+        data.shift in ['Morning', 'Afternoon', 'Night'] &&
+        data.startedAt is string && data.startedAt.size() >= 1 && data.startedAt.size() <= 32 &&
+        (data.durationMinutes is int || data.durationMinutes is float) && data.durationMinutes >= 0 &&
+        data.severity in ['Critical', 'Major', 'Minor'] &&
+        data.status in ['Active', 'Investigating', 'Dispatched', 'Restored'] &&
+        isValidShortId(data.assigneeId) &&
+        data.summary is string && data.summary.size() <= 1000 &&
+        data.recoveryAction is string && data.recoveryAction.size() <= 1000 &&
+        hasValidMemberUids(data.memberUids) &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidIncident(data, incidentId) {
+      return data.keys().hasAll([
+          'id', 'timestamp', 'category', 'severity', 'siteOrLink', 'rootCause',
+          'mttrMinutes', 'status', 'ownerId', 'memberUids', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'timestamp', 'category', 'severity', 'siteOrLink', 'rootCause',
+          'mttrMinutes', 'status', 'ownerId', 'memberUids', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == incidentId &&
+        isValidShortId(data.id) &&
+        data.timestamp is string && data.timestamp.size() >= 1 && data.timestamp.size() <= 32 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+        data.severity in ['Critical', 'Major', 'Minor'] &&
+        data.siteOrLink is string && data.siteOrLink.size() >= 1 && data.siteOrLink.size() <= 80 &&
+        data.rootCause is string && data.rootCause.size() >= 1 && data.rootCause.size() <= 500 &&
+        (data.mttrMinutes is int || data.mttrMinutes is float) && data.mttrMinutes >= 1 &&
+        data.status in ['Open', 'Mitigated', 'Closed'] &&
+        isValidShortId(data.ownerId) &&
+        hasValidMemberUids(data.memberUids) &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Match Blocks
+    // -------------------------------------------------------------------------
+    match /cab_admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (isBootstrapAdmin() || request.auth.uid == uid);
+      allow list: if isSignedIn() && (isBootstrapAdmin() || existing().uid == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(uid) && isValidAdminDoc(incoming(), uid) &&
+        incoming().grantedAt == request.time && (
+          isAdmin() ||
+          (!workspaceExists('cab-technical-task-control') && uid == request.auth.uid)
+        );
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(uid) && isAdmin() && uid != request.auth.uid;
+    }
+
+    match /cab_workspaces/{workspaceId} {
+      allow get: if isSignedIn() && isValidId(workspaceId) &&
+        (resource == null || isAdmin() || request.auth.uid in existing().memberUids);
+      allow list: if isSignedIn() && (isAdmin() || request.auth.uid in existing().memberUids);
+      allow create: if isSignedIn() && isValidId(workspaceId) && isValidWorkspace(incoming(), workspaceId) &&
+        isAdmin() &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(workspaceId) && isValidWorkspace(incoming(), workspaceId) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time && (
+          // Tier 1 (Admin): Can update organization branding and workspace memberUids
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'companyName', 'departmentName', 'contactInfo', 'logoDataUrl', 'memberUids', 'updatedByUid', 'updatedAt'
+          ])) ||
+          // Tier 2 (Supervisor): Can update company profile branding only (not memberUids)
+          (isWorkspaceSupervisorOrAdmin(workspaceId) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'companyName', 'departmentName', 'contactInfo', 'logoDataUrl', 'updatedByUid', 'updatedAt'
+          ]))
+        );
+      allow delete: if false;
+
+      match /members/{memberUid} {
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(memberUid) &&
+          (isAdmin() || request.auth.uid == memberUid);
+        allow list: if isSignedIn() && (isAdmin() || existing().uid == request.auth.uid);
+        allow create: if isSignedIn() && isValidId(workspaceId) && isValidId(memberUid) &&
+          isValidWorkspaceMember(incoming(), memberUid) &&
+          workspaceExists(workspaceId) &&
+          isAdmin() &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isSignedIn() && isValidId(workspaceId) && isValidId(memberUid) &&
+          isValidWorkspaceMember(incoming(), memberUid) &&
+          isAdmin() &&
+          incoming().createdByUid == existing().createdByUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'staffId', 'accessRole', 'active', 'updatedAt'
+          ]);
+        allow delete: if isSignedIn() && isValidId(workspaceId) && isValidId(memberUid) &&
+          isAdmin() && memberUid != request.auth.uid;
+      }
+
+      match /staff_profiles/{staffId} {
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(staffId) &&
+          (isAdmin() || isWorkspaceMember(workspaceId));
+        allow list: if isSignedIn() && (isAdmin() || request.auth.uid in existing().memberUids);
+        allow create: if isSignedIn() && isValidId(workspaceId) && isValidId(staffId) &&
+          isValidStaffProfile(incoming(), staffId) &&
+          workspaceExists(workspaceId) &&
+          isWorkspaceSupervisorOrAdmin(workspaceId) &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isSignedIn() && isValidId(workspaceId) && isValidId(staffId) &&
+          isValidStaffProfile(incoming(), staffId) &&
+          incoming().createdByUid == existing().createdByUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            // Tier 1 (Admin): Manage full profile & role
+            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'role', 'specialty', 'shift', 'radioId', 'availability',
+              'accessRole', 'authUid', 'memberUids', 'updatedAt'
+            ])) ||
+            // Tier 2 (Supervisor): Manage operational shifts & availability
+            (isWorkspaceSupervisorOrAdmin(workspaceId) &&
+              incoming().accessRole == existing().accessRole &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'shift', 'availability', 'role', 'specialty', 'radioId', 'updatedAt'
+              ]))
+          );
+        allow delete: if isSignedIn() && isValidId(workspaceId) && isValidId(staffId) && isAdmin();
+      }
+
+      match /staff_private/{staffId} {
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(staffId) &&
+          (isAdmin() || existing().authUid == request.auth.uid);
+        allow list: if isSignedIn() && (isAdmin() || existing().authUid == request.auth.uid);
+        allow create: if isSignedIn() && isValidId(workspaceId) && isValidId(staffId) &&
+          isValidStaffPrivate(incoming(), staffId) &&
+          workspaceExists(workspaceId) &&
+          isAdmin() &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isSignedIn() && isValidId(workspaceId) && isValidId(staffId) &&
+          isValidStaffPrivate(incoming(), staffId) &&
+          isAdmin() &&
+          incoming().createdByUid == existing().createdByUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'authUid', 'email', 'phoneExt', 'loginEnabled', 'passwordResetRequestedAt', 'customPrivileges', 'updatedAt'
+          ]);
+        allow delete: if isSignedIn() && isValidId(workspaceId) && isValidId(staffId) && isAdmin();
+      }
+
+      match /daily_tasks/{taskId} {
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(taskId) &&
+          (isAdmin() || isWorkspaceMember(workspaceId));
+        allow list: if isSignedIn() && (isAdmin() || request.auth.uid in existing().memberUids);
+        allow create: if isSignedIn() && isValidId(workspaceId) && isValidId(taskId) &&
+          isValidDailyTask(incoming(), taskId) &&
+          workspaceExists(workspaceId) &&
+          isWorkspaceSupervisorOrAdmin(workspaceId) &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isSignedIn() && isValidId(workspaceId) && isValidId(taskId) &&
+          isValidDailyTask(incoming(), taskId) &&
+          incoming().createdByUid == existing().createdByUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            // Tier 1 (Admin / Supervisor): Full edit & assignment (including terminal state correction)
+            (isWorkspaceSupervisorOrAdmin(workspaceId) && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'type', 'assigneeId', 'assigneeUid', 'priority',
+              'scheduledTime', 'status', 'notes', 'memberUids', 'updatedAt'
+            ])) ||
+            // Tier 2 (Assigned Operator): Update own active task status/notes while not Completed
+            (isWorkspaceOperatorPlus(workspaceId) &&
+              existing().assigneeUid == request.auth.uid &&
+              existing().status != 'Completed' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt']))
+          );
+        allow delete: if isSignedIn() && isValidId(workspaceId) && isValidId(taskId) &&
+          isWorkspaceSupervisorOrAdmin(workspaceId);
+      }
+
+      match /monthly_tasks/{taskId} {
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(taskId) &&
+          (isAdmin() || isWorkspaceMember(workspaceId));
+        allow list: if isSignedIn() && (isAdmin() || request.auth.uid in existing().memberUids);
+        allow create: if isSignedIn() && isValidId(workspaceId) && isValidId(taskId) &&
+          isValidMonthlyTask(incoming(), taskId) &&
+          workspaceExists(workspaceId) &&
+          isWorkspaceSupervisorOrAdmin(workspaceId) &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isSignedIn() && isValidId(workspaceId) && isValidId(taskId) &&
+          isValidMonthlyTask(incoming(), taskId) &&
+          incoming().createdByUid == existing().createdByUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            // Tier 1 (Admin / Supervisor): Full edit, week move & assignment
+            (isWorkspaceSupervisorOrAdmin(workspaceId) && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'category', 'weekOfMonth', 'dueDate', 'assigneeId', 'assigneeUid',
+              'status', 'evidenceTitle', 'evidenceSummary', 'evidenceReference', 'memberUids', 'updatedAt'
+            ])) ||
+            // Tier 2 (Assigned Operator): Update own active deliverable status & evidence while not Completed
+            (isWorkspaceOperatorPlus(workspaceId) &&
+              existing().assigneeUid == request.auth.uid &&
+              existing().status != 'Completed' &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'evidenceTitle', 'evidenceSummary', 'evidenceReference', 'updatedAt'
+              ]))
+          );
+        allow delete: if isSignedIn() && isValidId(workspaceId) && isValidId(taskId) &&
+          isWorkspaceSupervisorOrAdmin(workspaceId);
+      }
+
+      match /noc_events/{eventId} {
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(eventId) &&
+          (isAdmin() || isWorkspaceMember(workspaceId));
+        allow list: if isSignedIn() && (isAdmin() || request.auth.uid in existing().memberUids);
+        allow create: if isSignedIn() && isValidId(workspaceId) && isValidId(eventId) &&
+          isValidNocEvent(incoming(), eventId) &&
+          workspaceExists(workspaceId) &&
+          isWorkspaceOperatorPlus(workspaceId) &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isSignedIn() && isValidId(workspaceId) && isValidId(eventId) &&
+          isValidNocEvent(incoming(), eventId) &&
+          incoming().createdByUid == existing().createdByUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            // Tier 1 (Admin / Supervisor): Full edit including terminal Restored override
+            (isWorkspaceSupervisorOrAdmin(workspaceId) && incoming().diff(existing()).affectedKeys().hasOnly([
+              'category', 'siteOrCellId', 'region', 'shift', 'startedAt', 'durationMinutes',
+              'severity', 'status', 'assigneeId', 'summary', 'recoveryAction', 'memberUids', 'updatedAt'
+            ])) ||
+            // Tier 2 (Operator): Update active NOC event restoration & recovery details
+            (isWorkspaceOperatorPlus(workspaceId) &&
+              existing().status != 'Restored' &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'durationMinutes', 'recoveryAction', 'summary', 'updatedAt'
+              ]))
+          );
+        allow delete: if isSignedIn() && isValidId(workspaceId) && isValidId(eventId) &&
+          isWorkspaceSupervisorOrAdmin(workspaceId);
+      }
+
+      match /incidents/{incidentId} {
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(incidentId) &&
+          (isAdmin() || isWorkspaceMember(workspaceId));
+        allow list: if isSignedIn() && (isAdmin() || request.auth.uid in existing().memberUids);
+        allow create: if isSignedIn() && isValidId(workspaceId) && isValidId(incidentId) &&
+          isValidIncident(incoming(), incidentId) &&
+          workspaceExists(workspaceId) &&
+          isWorkspaceOperatorPlus(workspaceId) &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isSignedIn() && isValidId(workspaceId) && isValidId(incidentId) &&
+          isValidIncident(incoming(), incidentId) &&
+          incoming().createdByUid == existing().createdByUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            // Tier 1 (Admin / Supervisor): Full status correction
+            (isWorkspaceSupervisorOrAdmin(workspaceId) && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'mttrMinutes', 'rootCause', 'severity', 'ownerId', 'memberUids', 'updatedAt'
+            ])) ||
+            // Tier 2 (Operator): Update active non-closed incident status
+            (isWorkspaceOperatorPlus(workspaceId) &&
+              existing().status != 'Closed' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+          );
+        allow delete: if isSignedIn() && isValidId(workspaceId) && isValidId(incidentId) && isAdmin();
+      }
+    }
+  }
+}

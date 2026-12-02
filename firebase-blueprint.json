@@ -1,0 +1,699 @@
+{
+  "entities": {
+    "CabAdmin": {
+      "title": "CabAdmin",
+      "description": "Authorized system administrator entry for CAB Technical Department – Task Control.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the administrator."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 120,
+          "description": "Verified administrator email address."
+        },
+        "staffId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Linked staff profile ID."
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        }
+      },
+      "required": ["uid", "email", "staffId", "grantedAt"]
+    },
+    "CabWorkspace": {
+      "title": "CabWorkspace",
+      "description": "Root workspace document and company profile for CAB Technical Department – Task Control.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "companyName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "departmentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "contactInfo": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "logoDataUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 250000
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Bounded list (max 50) of authorized Firebase Auth UIDs belonging to this workspace."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "workspaceId",
+        "companyName",
+        "departmentName",
+        "contactInfo",
+        "logoDataUrl",
+        "ownerUid",
+        "memberUids",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CabWorkspaceMember": {
+      "title": "CabWorkspaceMember",
+      "description": "Verified workspace membership and access role mapping keyed by Firebase Auth UID (no PII).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "staffId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "accessRole": {
+          "type": "string",
+          "enum": ["Admin", "Supervisor", "Operator", "Viewer"]
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "staffId", "accessRole", "active", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "CabStaffProfile": {
+      "title": "CabStaffProfile",
+      "description": "Operational technical staff roster record (PII-isolated from email and direct contact extensions).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "specialty": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "shift": {
+          "type": "string",
+          "enum": ["Morning", "Afternoon", "Night", "Day"]
+        },
+        "radioId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "availability": {
+          "type": "string",
+          "enum": ["On Shift", "Field Dispatched", "Off Duty", "On Leave"]
+        },
+        "accessRole": {
+          "type": "string",
+          "enum": ["Admin", "Supervisor", "Operator", "Viewer"]
+        },
+        "authUid": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Bounded list (max 50) of workspace member UIDs for secure list queries."
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "role",
+        "specialty",
+        "shift",
+        "radioId",
+        "availability",
+        "accessRole",
+        "authUid",
+        "memberUids",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CabStaffPrivate": {
+      "title": "CabStaffPrivate",
+      "description": "PII-isolated staff contact and custom privilege record restricted to admins and the profile owner.",
+      "type": "object",
+      "properties": {
+        "staffId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authUid": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "phoneExt": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "loginEnabled": {
+          "type": "boolean",
+          "description": "Indicates whether Firebase Auth login is provisioned for this staff member."
+        },
+        "passwordResetRequestedAt": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40,
+          "description": "ISO timestamp when an administrator last triggered a Firebase password reset email."
+        },
+        "customPrivileges": {
+          "type": "object",
+          "description": "Optional basic access privilege overrides."
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["staffId", "authUid", "email", "phoneExt", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "CabDailyTask": {
+      "title": "CabDailyTask",
+      "description": "Daily operational shift task tracked in CAB Technical Department.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "Preventive Check",
+            "Transmission Audit",
+            "RF Optimization",
+            "Power & Battery",
+            "Core Inspection",
+            "NOC Handover",
+            "Hardware Service"
+          ]
+        },
+        "assigneeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "assigneeUid": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["Critical", "High", "Medium", "Low"]
+        },
+        "scheduledTime": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 10,
+          "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Pending", "In Progress", "Completed", "Overdue"]
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Bounded list (max 50) of workspace member UIDs for secure list queries."
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "type",
+        "assigneeId",
+        "assigneeUid",
+        "priority",
+        "scheduledTime",
+        "status",
+        "notes",
+        "memberUids",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CabMonthlyTask": {
+      "title": "CabMonthlyTask",
+      "description": "Monthly deliverable and verification evidence item scheduled across Weeks 1-4.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "weekOfMonth": {
+          "type": "number",
+          "enum": [1, 2, 3, 4]
+        },
+        "dueDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "assigneeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "assigneeUid": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Planned", "In Progress", "Completed", "Overdue"]
+        },
+        "evidenceTitle": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "evidenceSummary": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000
+        },
+        "evidenceReference": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Bounded list (max 50) of workspace member UIDs for secure list queries."
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "category",
+        "weekOfMonth",
+        "dueDate",
+        "assigneeId",
+        "assigneeUid",
+        "status",
+        "evidenceTitle",
+        "evidenceSummary",
+        "evidenceReference",
+        "memberUids",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CabNocEvent": {
+      "title": "CabNocEvent",
+      "description": "NOC Shift network outage, recovery/rescue, or single-cell event.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["site_down", "cell_link_downtime", "recovery_rescue", "single_cell_down"]
+        },
+        "siteOrCellId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "region": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "shift": {
+          "type": "string",
+          "enum": ["Morning", "Afternoon", "Night"]
+        },
+        "startedAt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "durationMinutes": {
+          "type": "number"
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["Critical", "Major", "Minor"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Active", "Investigating", "Dispatched", "Restored"]
+        },
+        "assigneeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000
+        },
+        "recoveryAction": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Bounded list (max 50) of workspace member UIDs for secure list queries."
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "category",
+        "siteOrCellId",
+        "region",
+        "shift",
+        "startedAt",
+        "durationMinutes",
+        "severity",
+        "status",
+        "assigneeId",
+        "summary",
+        "recoveryAction",
+        "memberUids",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CabIncidentRecord": {
+      "title": "CabIncidentRecord",
+      "description": "Technical fault & MTTR incident log record.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "timestamp": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["Critical", "Major", "Minor"]
+        },
+        "siteOrLink": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "rootCause": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "mttrMinutes": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Open", "Mitigated", "Closed"]
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Bounded list (max 50) of workspace member UIDs for secure list queries."
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "timestamp",
+        "category",
+        "severity",
+        "siteOrLink",
+        "rootCause",
+        "mttrMinutes",
+        "status",
+        "ownerId",
+        "memberUids",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/cab_admins/{uid}": {
+      "schema": { "$ref": "#/entities/CabAdmin" },
+      "description": "Authorized Lead Administrators for CAB Technical Department – Task Control."
+    },
+    "/cab_workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/CabWorkspace" },
+      "description": "Workspace root document (e.g. cab-technical-task-control) holding company profile and authorized member UIDs."
+    },
+    "/cab_workspaces/{workspaceId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/CabWorkspaceMember" },
+      "description": "Authorized Firebase UID to staff ID and access privilege role mapping."
+    },
+    "/cab_workspaces/{workspaceId}/staff_profiles/{staffId}": {
+      "schema": { "$ref": "#/entities/CabStaffProfile" },
+      "description": "Operational technical staff directory (shifts, radio IDs, roles) without PII."
+    },
+    "/cab_workspaces/{workspaceId}/staff_private/{staffId}": {
+      "schema": { "$ref": "#/entities/CabStaffPrivate" },
+      "description": "PII-isolated staff work email, phone extension, and custom privilege overrides."
+    },
+    "/cab_workspaces/{workspaceId}/daily_tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/CabDailyTask" },
+      "description": "Daily shift tasks assigned within the CAB Technical Department workspace."
+    },
+    "/cab_workspaces/{workspaceId}/monthly_tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/CabMonthlyTask" },
+      "description": "Monthly operational deliverables (Weeks 1-4) and verification evidence."
+    },
+    "/cab_workspaces/{workspaceId}/noc_events/{eventId}": {
+      "schema": { "$ref": "#/entities/CabNocEvent" },
+      "description": "NOC Shift network outages, rescue dispatches, and cell/link downtime events."
+    },
+    "/cab_workspaces/{workspaceId}/incidents/{incidentId}": {
+      "schema": { "$ref": "#/entities/CabIncidentRecord" },
+      "description": "Technical fault incidents and MTTR resolution records."
+    }
+  }
+}
